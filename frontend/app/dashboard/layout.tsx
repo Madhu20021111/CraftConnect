@@ -4,12 +4,16 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { motion } from "framer-motion";
 import { useEffect, useState } from "react";
+import { useSession, signOut } from "next-auth/react";
 
 import api from "@/services/api";
+import { TOKEN_KEY, clearAuthSession } from "@/lib/auth";
+import { resolveImageUrl } from "@/lib/image";
 
 export default function DashboardLayout({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const router = useRouter();
+  const { data: session } = useSession();
   
   const [userData, setUserData] = useState<{name: string, image_url: string | null}>({
     name: "Loading...",
@@ -17,7 +21,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
   });
 
   const fetchProfile = async () => {
-    const token = localStorage.getItem("craftconnect_token");
+    const token = localStorage.getItem(TOKEN_KEY);
     if (token) {
       try {
         const res = await api.get("/artisans/my-profile");
@@ -30,14 +34,22 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
 
   useEffect(() => {
     fetchProfile();
-    // Listen for profile updates from the profile page
+    // Listen for profile or auth updates
     window.addEventListener("profileUpdated", fetchProfile);
-    return () => window.removeEventListener("profileUpdated", fetchProfile);
+    window.addEventListener("authUpdated", fetchProfile);
+    return () => {
+      window.removeEventListener("profileUpdated", fetchProfile);
+      window.removeEventListener("authUpdated", fetchProfile);
+    };
   }, []);
 
   const handleSignOut = () => {
-    localStorage.removeItem("craftconnect_token");
-    router.push("/auth/signin");
+    clearAuthSession();
+    if (session) {
+      signOut({ callbackUrl: "/auth/signin" });
+    } else {
+      router.push("/auth/signin");
+    }
   };
 
   const navItems = [
@@ -55,7 +67,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
             <div className="flex items-center gap-4 mb-8 pb-6 border-b border-craft-border/50">
               <div className="w-12 h-12 rounded-full bg-craft-bgAlt text-craft-accent flex items-center justify-center font-serif text-xl font-bold shadow-sm border border-craft-border overflow-hidden shrink-0">
                 {userData.image_url ? (
-                  <img src={userData.image_url} alt={userData.name} className="w-full h-full object-cover" />
+                  <img src={resolveImageUrl(userData.image_url)} alt={userData.name} className="w-full h-full object-cover" />
                 ) : (
                   userData.name.charAt(0).toUpperCase()
                 )}

@@ -5,6 +5,11 @@ import { useState, useEffect } from "react";
 import Link from "next/link";
 import { useRouter, useParams } from "next/navigation";
 import api from "@/services/api";
+import {
+  resolveImageUrl,
+  validateImageFile,
+  MAX_IMAGE_SIZE_MB,
+} from "@/lib/image";
 
 export default function EditArtworkPage() {
   const router = useRouter();
@@ -43,7 +48,7 @@ export default function EditArtworkPage() {
           size: prod.size || ""
         });
         if (prod.image_url) {
-          setImagePreview(`http://localhost:5000/uploads${prod.image_url}`);
+          setImagePreview(resolveImageUrl(prod.image_url) || null);
         }
       } catch (err) {
         console.error("Failed to fetch product", err);
@@ -65,6 +70,12 @@ export default function EditArtworkPage() {
   const handleImageChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     if (e.target.files && e.target.files[0]) {
       const file = e.target.files[0];
+      const validationError = validateImageFile(file);
+      if (validationError) {
+        alert(validationError);
+        e.target.value = "";
+        return;
+      }
       setImageFile(file);
       setImagePreview(URL.createObjectURL(file));
     }
@@ -95,9 +106,12 @@ export default function EditArtworkPage() {
       });
       
       router.push("/dashboard/artworks");
-    } catch (error) {
+    } catch (error: any) {
       console.error("Error updating artwork:", error);
-      alert("Failed to update artwork. Please try again.");
+      alert(
+        error.response?.data?.error ||
+          "Failed to update artwork. Please try again."
+      );
     } finally {
       setIsPublishing(false);
     }
@@ -144,7 +158,7 @@ export default function EditArtworkPage() {
                   </div>
                   <div className="text-center">
                     <span className="text-craft-dark font-bold">Click to upload new image</span> or drag and drop
-                    <p className="text-[10px] font-normal mt-1">Leave empty to keep current image</p>
+                    <p className="text-[10px] font-normal mt-1">Leave empty to keep current image (max {MAX_IMAGE_SIZE_MB}MB)</p>
                   </div>
                 </>
               )}

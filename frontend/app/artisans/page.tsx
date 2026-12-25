@@ -4,6 +4,8 @@ import { useEffect, useState, useMemo } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import ArtisanCard from "@/components/ArtisanCard";
 import api from "@/services/api";
+import { resolveImageUrl } from "@/lib/image";
+import { isAdminUser } from "@/lib/auth";
 
 interface Artisan {
   id: string | number;
@@ -64,8 +66,8 @@ export default function ArtisansPage() {
   useEffect(() => {
     api.get("/artisans")
     .then((res) => {
-      const publicArtisans = res.data.filter((a: any) => 
-        a.email?.toLowerCase() !== 'niroshamadumali37@gmail.com' &&
+      const publicArtisans = res.data.filter((a: Artisan) => 
+        !isAdminUser(a.email) &&
         !a.name?.toLowerCase().includes('admin')
       );
       setArtisans(publicArtisans);
@@ -293,7 +295,10 @@ export default function ArtisansPage() {
               <motion.div key={artisan.id} variants={fadeInUp} className="flex flex-col h-full">
                 <ArtisanCard
                   id={artisan.id}
-                  imageUrl={artisan.image_url || ARTISAN_IMAGES[index % ARTISAN_IMAGES.length]}
+                  imageUrl={resolveImageUrl(
+                    artisan.image_url,
+                    ARTISAN_IMAGES[index % ARTISAN_IMAGES.length]
+                  )}
                   name={artisan.name}
                   craft={artisan.craft_type}
                   location={artisan.village}

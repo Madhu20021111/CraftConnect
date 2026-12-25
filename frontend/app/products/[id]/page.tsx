@@ -5,6 +5,7 @@ import { useEffect, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
 import ProductCard from "@/components/ProductCard";
 import api from "@/services/api";
+import { resolveImageUrl } from "@/lib/image";
 
 export default function ProductDetailPage() {
   const params = useParams();
@@ -68,7 +69,10 @@ export default function ProductDetailPage() {
           <div>
             <div className="aspect-[4/5] bg-[#E8E8E8] mb-4 w-full rounded-md overflow-hidden shadow-sm">
               <img 
-                src={product.image_url ? `http://localhost:5000/uploads${product.image_url}` : "https://images.unsplash.com/photo-1610701596007-11502861dcfa?q=80&w=1200&auto=format&fit=crop"} 
+                src={resolveImageUrl(
+                  product.image_url,
+                  "https://images.unsplash.com/photo-1610701596007-11502861dcfa?q=80&w=1200&auto=format&fit=crop"
+                )} 
                 alt={product.name}
                 className="w-full h-full object-cover"
               />
@@ -127,7 +131,7 @@ export default function ProductDetailPage() {
             <div className="flex items-center gap-4 mb-8">
               {product.artisan_image ? (
                 <div className="w-14 h-14 rounded-full overflow-hidden border-2 border-craft-border shadow-sm shrink-0">
-                  <img src={product.artisan_image} alt={product.artisan_name} className="w-full h-full object-cover" />
+                  <img src={resolveImageUrl(product.artisan_image, "/artisan-weaving.png")} alt={product.artisan_name} className="w-full h-full object-cover" />
                 </div>
               ) : (
                 <div className="w-12 h-12 rounded-lg bg-craft-brown text-craft-bg flex items-center justify-center font-serif text-xl shadow-inner border border-craft-border shrink-0">
@@ -160,7 +164,7 @@ export default function ProductDetailPage() {
           
           <div className="md:w-1/2 relative md:absolute md:-right-10 md:top-10 md:-bottom-10 z-0 rotate-2 shadow-2xl overflow-hidden aspect-square md:aspect-auto border-4 border-white/50 rounded-xl">
             <img 
-              src={product.artisan_image || "/artisan-weaving.png"} 
+              src={resolveImageUrl(product.artisan_image, "/artisan-weaving.png")} 
               className="w-full h-full object-cover"
               alt={`${product.artisan_name} Workshop`}
             />
@@ -185,7 +189,7 @@ export default function ProductDetailPage() {
                 <ProductCard 
                   key={p.id}
                   id={p.id}
-                  imageUrl={p.image_url ? `http://localhost:5000/uploads${p.image_url}` : undefined}
+                  imageUrl={resolveImageUrl(p.image_url)}
                   name={p.name}
                   price={p.price}
                   artisanName={p.artisan_name || p.artisanName || 'Unknown'}

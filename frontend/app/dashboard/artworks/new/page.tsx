@@ -5,6 +5,7 @@ import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import api from "@/services/api";
+import { validateImageFile, MAX_IMAGE_SIZE_MB } from "@/lib/image";
 export default function NewArtworkPage() {
   const router = useRouter();
   
@@ -30,6 +31,12 @@ export default function NewArtworkPage() {
   const handleImageChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     if (e.target.files && e.target.files[0]) {
       const file = e.target.files[0];
+      const validationError = validateImageFile(file);
+      if (validationError) {
+        alert(validationError);
+        e.target.value = "";
+        return;
+      }
       setImageFile(file);
       setImagePreview(URL.createObjectURL(file));
     }
@@ -66,9 +73,12 @@ export default function NewArtworkPage() {
       });
       
       router.push("/dashboard/artworks");
-    } catch (error) {
+    } catch (error: any) {
       console.error("Error publishing artwork:", error);
-      alert("Failed to publish artwork. Please try again.");
+      alert(
+        error.response?.data?.error ||
+          "Failed to publish artwork. Please try again."
+      );
     } finally {
       setIsPublishing(false);
     }
@@ -111,7 +121,7 @@ export default function NewArtworkPage() {
                   </div>
                   <div className="text-center">
                     <span className="text-craft-dark font-bold">Click to upload</span> or drag and drop
-                    <p className="text-[10px] font-normal mt-1">High resolution PNG, JPG up to 10MB</p>
+                    <p className="text-[10px] font-normal mt-1">PNG, JPG, WEBP, or GIF up to {MAX_IMAGE_SIZE_MB}MB</p>
                   </div>
                 </>
               )}

@@ -2,13 +2,15 @@
 
 import { useEffect } from "react";
 import { useRouter } from "next/navigation";
+import { EMAIL_KEY, ROLE_KEY, isAdminUser } from "@/lib/auth";
 
 export default function DashboardPage() {
   const router = useRouter();
 
   useEffect(() => {
-    const email = localStorage.getItem("craftconnect_user_email");
-    if (email && email.toLowerCase() === "niroshamadumali37@gmail.com") {
+    const email = localStorage.getItem(EMAIL_KEY);
+    const role = localStorage.getItem(ROLE_KEY);
+    if (isAdminUser(email, role)) {
       router.replace("/admin/dashboard");
     } else {
       router.replace("/dashboard/profile");

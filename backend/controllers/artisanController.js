@@ -1,56 +1,69 @@
 // controllers/artisanController.js
 const dbPromise = require("../config/db");
-const multer = require("multer");
-const path = require("path");
+const env = require("../config/env");
+const {
+  uploadImageBuffer,
+  deleteCloudinaryImage,
+} = require("../config/cloudinary");
 
-// Configure multer for file uploads with secure file filtering and size limits
-const storage = multer.diskStorage({
-  destination: function (req, file, cb) {
-    cb(null, 'uploads/');
-  },
-  filename: function (req, file, cb) {
-    const uniqueSuffix = Date.now() + '-' + Math.round(Math.random() * 1E9);
-    // Sanitize extension to prevent extension spoofing
-    const ext = path.extname(file.originalname).toLowerCase();
-    cb(null, file.fieldname + '-' + uniqueSuffix + ext);
+const resolveArtisanForUser = async (db, user) => {
+  if (!user) return null;
+  if (user.artisanId) {
+    const byId = await db.get("SELECT * FROM artisans WHERE id = ?", [
+      user.artisanId,
+    ]);
+    if (byId) return byId;
   }
-});
-
-const fileFilter = (req, file, cb) => {
-  const allowedExtensions = /^\.(jpeg|jpg|png|webp|gif)$/i;
-  const allowedMimeTypes = /^image\/(jpeg|png|webp|gif)$/i;
-  
-  const ext = path.extname(file.originalname).toLowerCase();
-  const isExtValid = allowedExtensions.test(ext);
-  const isMimeValid = allowedMimeTypes.test(file.mimetype);
-
-  if (isExtValid && isMimeValid) {
-    return cb(null, true);
+  if (user.userId) {
+    const byUser = await db.get("SELECT * FROM artisans WHERE user_id = ?", [
+      user.userId,
+    ]);
+    if (byUser) return byUser;
   }
-  cb(new Error("Invalid file type. Only JPG, PNG, WEBP, and GIF image files are allowed."));
+  if (user.email) {
+    const byEmail = await db.get(
+      "SELECT * FROM artisans WHERE LOWER(email) = LOWER(?)",
+      [user.email]
+    );
+    if (byEmail) return byEmail;
+  }
+  return null;
 };
 
-const upload = multer({
-  storage: storage,
-  limits: { fileSize: 5 * 1024 * 1024 }, // 5MB limit
-  fileFilter: fileFilter
-});
+const isArtisanOwner = (user, artisan) => {
+  if (!user || !artisan) return false;
+  return (
+    (user.artisanId && String(user.artisanId) === String(artisan.id)) ||
+    (artisan.user_id && String(artisan.user_id) === String(user.userId)) ||
+    (user.email &&
+      artisan.email &&
+      user.email.toLowerCase() === artisan.email.toLowerCase())
+  );
+};
 
 // Get all public artisans (excluding admin accounts)
 const getArtisans = async (req, res) => {
   try {
     const db = await dbPromise;
-    const rows = await db.all(`
+    let query = `
       SELECT a.* 
       FROM artisans a
       LEFT JOIN users u ON a.user_id = u.id
       WHERE (u.role IS NULL OR u.role != 'admin')
-        AND (a.email IS NULL OR LOWER(a.email) != 'niroshamadumali37@gmail.com')
-      ORDER BY a.id DESC
-    `);
+    `;
+    const params = [];
+
+    if (env.ADMIN_EMAIL) {
+      query += ` AND (a.email IS NULL OR LOWER(a.email) != LOWER(?))`;
+      params.push(env.ADMIN_EMAIL);
+    }
+
+    query += ` ORDER BY a.id DESC`;
+    const rows = await db.all(query, params);
     res.json(rows);
   } catch (err) {
-    res.status(500).json({ error: err.message });
+    console.error("Get Artisans Error:", err);
+    res.status(500).json({ error: "Failed to fetch artisans." });
   }
 };
 
@@ -58,18 +71,17 @@ const getArtisans = async (req, res) => {
 const getMyProfile = async (req, res) => {
   try {
     const db = await dbPromise;
-    const artisanId = req.user.artisanId;
-    if (!artisanId) {
-      return res.status(404).json({ error: "No artisan profile found for this user." });
-    }
-    const row = await db.get("SELECT * FROM artisans WHERE id = ?", [artisanId]);
+    const row = await resolveArtisanForUser(db, req.user);
     if (row) {
       res.json(row);
     } else {
-      res.status(404).json({ error: "Artisan not found" });
+      res
+        .status(404)
+        .json({ error: "No artisan profile found for this user." });
     }
   } catch (err) {
-    res.status(500).json({ error: err.message });
+    console.error("Get My Profile Error:", err);
+    res.status(500).json({ error: "Failed to fetch profile." });
   }
 };
 
@@ -85,83 +97,188 @@ const getArtisanById = async (req, res) => {
       res.status(404).json({ error: "Artisan not found" });
     }
   } catch (err) {
-    res.status(500).json({ error: err.message });
+    console.error("Get Artisan By ID Error:", err);
+    res.status(500).json({ error: "Failed to fetch artisan." });
   }
 };
 
-// Add new artisan
+// Add new artisan (admin only)
 const addArtisan = async (req, res) => {
   const { name, village, craft_type, years_experience, phone, email } = req.body;
+  if (!name) {
+    return res.status(400).json({ error: "Artisan name is required." });
+  }
   try {
     const db = await dbPromise;
+    const parsedYears =
+      years_experience !== undefined && years_experience !== ""
+        ? Number(years_experience)
+        : null;
     const result = await db.run(
       "INSERT INTO artisans (name, village, craft_type, years_experience, contact_number, email) VALUES (?, ?, ?, ?, ?, ?)",
-      [name, village, craft_type, years_experience, phone, email]
+      [
+        name.trim(),
+        village ?? null,
+        craft_type ?? null,
+        Number.isFinite(parsedYears) ? parsedYears : null,
+        phone ?? null,
+        email ?? null,
+      ]
     );
-    res.json({ id: result.lastID, name, village, craft_type, years_experience, phone, email });
+    res.status(201).json({
+      id: result.lastID,
+      name: name.trim(),
+      village: village ?? null,
+      craft_type: craft_type ?? null,
+      years_experience: Number.isFinite(parsedYears) ? parsedYears : null,
+      phone: phone ?? null,
+      email: email ?? null,
+    });
   } catch (err) {
-    res.status(500).json({ error: err.message });
+    console.error("Add Artisan Error:", err);
+    res.status(500).json({ error: "Failed to add artisan." });
   }
 };
 
 // Update artisan with strict ownership validation
 const updateArtisan = async (req, res) => {
-  let { id } = req.params;
-  if (id === "my-profile") {
-    id = req.user?.artisanId;
-    if (!id) return res.status(404).json({ error: "No artisan profile linked to this user." });
-  }
-
-  const { name, village, craft_type, years_experience, contact_number, email, image_url } = req.body;
+  const { id } = req.params;
+  const {
+    name,
+    village,
+    craft_type,
+    years_experience,
+    contact_number,
+    email,
+    image_url,
+    image_public_id,
+  } = req.body;
 
   try {
     const db = await dbPromise;
-    const existing = await db.get("SELECT * FROM artisans WHERE id = ?", [id]);
+    const existing =
+      id === "my-profile"
+        ? await resolveArtisanForUser(db, req.user)
+        : await db.get("SELECT * FROM artisans WHERE id = ?", [id]);
+
     if (!existing) return res.status(404).json({ error: "Artisan not found" });
 
-    // Authorization: User can only update their own profile unless they are an admin
-    const isOwner = (req.user?.artisanId && String(req.user.artisanId) === String(id)) ||
-                    (existing.user_id && String(existing.user_id) === String(req.user?.userId)) ||
-                    (req.user?.email && existing.email && req.user.email.toLowerCase() === existing.email.toLowerCase());
-    const isAdmin = req.user?.role === 'admin';
-
-    if (!isOwner && !isAdmin) {
-      return res.status(403).json({ error: "Forbidden: You are not authorized to update this artisan profile." });
+    const isAdmin = req.user?.role === "admin";
+    if (!isArtisanOwner(req.user, existing) && !isAdmin) {
+      return res.status(403).json({
+        error:
+          "Forbidden: You are not authorized to update this artisan profile.",
+      });
     }
 
-    const finalImage = image_url !== undefined ? image_url : existing.image_url;
+    const finalImage =
+      image_url !== undefined ? image_url || null : existing.image_url;
+    let finalImagePublicId = existing.image_public_id || null;
+    let oldPublicIdToDelete = null;
+
+    if (image_url === "" || image_url === null) {
+      finalImagePublicId = null;
+      oldPublicIdToDelete = existing.image_public_id || null;
+    } else if (image_public_id !== undefined) {
+      finalImagePublicId = image_public_id || null;
+      if (
+        existing.image_public_id &&
+        existing.image_public_id !== finalImagePublicId
+      ) {
+        oldPublicIdToDelete = existing.image_public_id;
+      }
+    }
+
     const finalVillage = village !== undefined ? village : existing.village;
-    const finalCraftType = craft_type !== undefined ? craft_type : existing.craft_type;
-    const finalYears = years_experience !== undefined ? years_experience : existing.years_experience;
-    const finalContact = contact_number !== undefined ? contact_number : existing.contact_number;
+    const finalCraftType =
+      craft_type !== undefined ? craft_type : existing.craft_type;
+    let finalYears = existing.years_experience;
+    if (years_experience !== undefined) {
+      if (years_experience === "" || years_experience === null) {
+        finalYears = null;
+      } else {
+        const parsed = Number(years_experience);
+        finalYears = Number.isFinite(parsed) ? parsed : existing.years_experience;
+      }
+    }
+    const finalContact =
+      contact_number !== undefined ? contact_number : existing.contact_number;
 
     await db.run(
-      "UPDATE artisans SET name=?, village=?, craft_type=?, years_experience=?, contact_number=?, email=?, image_url=? WHERE id=?",
-      [name || existing.name, finalVillage, finalCraftType, finalYears, finalContact, email || existing.email, finalImage, id]
+      "UPDATE artisans SET name=?, village=?, craft_type=?, years_experience=?, contact_number=?, email=?, image_url=?, image_public_id=? WHERE id=?",
+      [
+        name || existing.name,
+        finalVillage,
+        finalCraftType,
+        finalYears,
+        finalContact,
+        email || existing.email,
+        finalImage,
+        finalImagePublicId,
+        existing.id,
+      ]
     );
-    res.json({ success: true, id });
+
+    if (oldPublicIdToDelete) {
+      await deleteCloudinaryImage(oldPublicIdToDelete);
+    }
+
+    res.json({
+      success: true,
+      id: existing.id,
+      image_url: finalImage,
+      image_public_id: finalImagePublicId,
+    });
   } catch (err) {
-    res.status(500).json({ error: err.message });
+    console.error("Update Artisan Error:", err);
+    res.status(500).json({ error: "Failed to update artisan profile." });
   }
 };
 
-// Upload profile image with ownership check
+// Upload profile image directly to Cloudinary with ownership check
 const uploadProfileImage = async (req, res) => {
   if (!req.file) {
-    return res.status(400).json({ error: "No file uploaded or file format rejected." });
+    return res
+      .status(400)
+      .json({ error: "No file uploaded or file format rejected." });
   }
 
   const { id } = req.params;
-  const isOwner = (req.user?.artisanId && String(req.user.artisanId) === String(id)) || id === "my-profile";
-  const isAdmin = req.user?.role === 'admin';
 
-  if (!isOwner && !isAdmin) {
-    return res.status(403).json({ error: "Forbidden: You are not authorized to upload images for this profile." });
+  try {
+    const db = await dbPromise;
+    const existing =
+      id === "my-profile"
+        ? await resolveArtisanForUser(db, req.user)
+        : await db.get("SELECT * FROM artisans WHERE id = ?", [id]);
+
+    if (!existing) {
+      return res.status(404).json({ error: "Artisan not found" });
+    }
+
+    const isAdmin = req.user?.role === "admin";
+    if (!isArtisanOwner(req.user, existing) && !isAdmin) {
+      return res.status(403).json({
+        error:
+          "Forbidden: You are not authorized to upload images for this profile.",
+      });
+    }
+
+    const uploaded = await uploadImageBuffer(
+      req.file.buffer,
+      "craftconnect/avatars"
+    );
+
+    res.json({
+      imageUrl: uploaded.url,
+      publicId: uploaded.publicId,
+    });
+  } catch (err) {
+    console.error("Upload Profile Image Error:", err);
+    res
+      .status(500)
+      .json({ error: err.message || "Failed to upload profile image." });
   }
-
-  // Create a URL for the uploaded file
-  const imageUrl = `http://localhost:5000/uploads/${req.file.filename}`;
-  res.json({ imageUrl });
 };
 
 module.exports = {
@@ -170,6 +287,5 @@ module.exports = {
   getMyProfile,
   addArtisan,
   updateArtisan,
-  upload,
-  uploadProfileImage
+  uploadProfileImage,
 };

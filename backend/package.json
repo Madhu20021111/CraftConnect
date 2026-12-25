@@ -2,8 +2,13 @@
   "name": "backend",
   "version": "1.0.0",
   "description": "",
-  "main": "index.js",
+  "main": "server.js",
   "scripts": {
+    "start": "node server.js",
+    "dev": "node server.js",
+    "db:init": "node scripts/init_turso.js",
+    "db:migrate": "node scripts/migrate_to_turso.js",
+    "db:seed-admin": "node restore_admin.js",
     "test": "echo \"Error: no test specified\" && exit 1"
   },
   "keywords": [],
@@ -11,15 +16,13 @@
   "license": "ISC",
   "type": "commonjs",
   "dependencies": {
+    "@libsql/client": "^0.18.0",
     "bcryptjs": "^3.0.3",
+    "cloudinary": "^2.12.1",
     "cors": "^2.8.6",
     "dotenv": "^17.4.2",
     "express": "^5.2.1",
     "jsonwebtoken": "^9.0.3",
-    "multer": "^2.1.1",
-    "mysql2": "^3.22.3",
-    "pg": "^8.20.0",
-    "sqlite": "^5.1.1",
-    "sqlite3": "^6.0.1"
+    "multer": "^2.1.1"
   }
 }

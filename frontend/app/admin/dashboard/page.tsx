@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { motion } from "framer-motion";
 import api from "@/services/api";
+import { isAdminUser } from "@/lib/auth";
 
 interface Profile {
   profile_type: 'user' | 'artisan';
@@ -150,7 +151,7 @@ export default function AdminDashboardPage() {
                         </span>
                       </td>
                       <td className="py-4 px-6 text-right">
-                        {profile.email?.toLowerCase() === "niroshamadumali37@gmail.com" ? (
+                        {isAdminUser(profile.email, profile.role) ? (
                           <span className="text-[11px] font-bold uppercase tracking-wider text-craft-brown/60 px-3 py-1.5 bg-craft-bg rounded-lg border border-craft-border/60">
                             Primary Admin
                           </span>

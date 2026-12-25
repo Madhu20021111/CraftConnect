@@ -4,6 +4,7 @@ import { useState, useEffect, useRef, use } from "react";
 import { useSession } from "next-auth/react";
 import { useRouter } from "next/navigation";
 import api from "@/services/api";
+import { resolveImageUrl, validateImageFile } from "@/lib/image";
 
 export default function ArtisanDashboard({ params }: { params: Promise<{ id: string }> }) {
   const { id } = use(params);
@@ -23,6 +24,7 @@ export default function ArtisanDashboard({ params }: { params: Promise<{ id: str
     contact_number: "",
     email: "",
     image_url: "",
+    image_public_id: "",
   });
 
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
@@ -46,9 +48,10 @@ export default function ArtisanDashboard({ params }: { params: Promise<{ id: str
           contact_number: res.data.contact_number || "",
           email: res.data.email || "",
           image_url: res.data.image_url || "",
+          image_public_id: res.data.image_public_id || "",
         });
         if (res.data.image_url) {
-          setPreviewUrl(res.data.image_url);
+          setPreviewUrl(resolveImageUrl(res.data.image_url) || null);
         }
         setLoading(false);
       })
@@ -69,6 +72,13 @@ export default function ArtisanDashboard({ params }: { params: Promise<{ id: str
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     if (e.target.files && e.target.files[0]) {
       const file = e.target.files[0];
+      const validationError = validateImageFile(file);
+      if (validationError) {
+        setErrorMsg(validationError);
+        e.target.value = "";
+        return;
+      }
+      setErrorMsg("");
       setSelectedFile(file);
       setPreviewUrl(URL.createObjectURL(file));
     }
@@ -82,13 +92,13 @@ export default function ArtisanDashboard({ params }: { params: Promise<{ id: str
 
     try {
       let finalImageUrl = formData.image_url;
+      let finalImagePublicId = formData.image_public_id;
 
       // 1. If there's a new file, upload it first
       if (selectedFile) {
         const uploadData = new FormData();
         uploadData.append("profileImage", selectedFile);
 
-        // Ensure you configure axios properly for multipart/form-data
         const uploadRes = await api.post(`/artisans/${id}/upload`, uploadData, {
           headers: {
             'Content-Type': 'multipart/form-data'
@@ -96,19 +106,25 @@ export default function ArtisanDashboard({ params }: { params: Promise<{ id: str
         });
 
         finalImageUrl = uploadRes.data.imageUrl;
+        finalImagePublicId = uploadRes.data.publicId || "";
       }
 
       // 2. Update artisan profile
       await api.put(`/artisans/${id}`, {
         ...formData,
-        image_url: finalImageUrl
+        image_url: finalImageUrl,
+        image_public_id: finalImagePublicId
       });
 
-      setFormData(prev => ({ ...prev, image_url: finalImageUrl }));
+      setFormData(prev => ({
+        ...prev,
+        image_url: finalImageUrl,
+        image_public_id: finalImagePublicId
+      }));
       setSuccessMsg("Profile updated successfully!");
     } catch (err: any) {
       console.error(err);
-      setErrorMsg("Failed to update profile.");
+      setErrorMsg(err.response?.data?.error || "Failed to update profile.");
     } finally {
       setSaving(false);
     }

@@ -4,6 +4,8 @@ import { useState } from "react";
 import { signIn } from "next-auth/react";
 import { motion, AnimatePresence } from "framer-motion";
 import { useRouter } from "next/navigation";
+import api from "@/services/api";
+import { saveAuthSession, isAdminUser } from "@/lib/auth";
 
 export default function AuthPage() {
   const router = useRouter();
@@ -24,38 +26,34 @@ export default function AuthPage() {
     setError("");
 
     try {
-      const endpoint = isSignUp ? "/api/auth/register" : "/api/auth/login";
+      const endpoint = isSignUp ? "/auth/register" : "/auth/login";
 
       const payload = isSignUp
         ? { name: formData.name, email: formData.email, password: formData.password }
         : { email: formData.email, password: formData.password };
 
-      const res = await fetch(`http://localhost:5000${endpoint}`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(payload),
+      const res = await api.post(endpoint, payload);
+      const data = res.data;
+
+      // Save backend session token and metadata
+      saveAuthSession({
+        token: data.token,
+        email: data.user?.email || formData.email,
+        role: data.user?.role,
       });
-
-      const data = await res.json();
-
-      if (!res.ok) {
-        throw new Error(data.error || "Authentication failed");
-      }
-
-      // Save token (in a real app, prefer HttpOnly cookies)
-      localStorage.setItem("craftconnect_token", data.token);
-      localStorage.setItem("craftconnect_user_email", formData.email);
 
       // Redirect based on role / signup vs login
       if (isSignUp) {
         router.push("/onboarding");
-      } else if (data.user?.role === "admin" || formData.email.toLowerCase() === "niroshamadumali37@gmail.com") {
+      } else if (isAdminUser(data.user?.email || formData.email, data.user?.role)) {
         router.push("/admin/dashboard");
       } else {
         router.push("/dashboard");
       }
     } catch (err: any) {
-      setError(err.message);
+      setError(
+        err.response?.data?.error || err.message || "Authentication failed"
+      );
     } finally {
       setLoading(false);
     }

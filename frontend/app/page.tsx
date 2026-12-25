@@ -6,6 +6,7 @@ import { motion } from 'framer-motion';
 import api from "@/services/api";
 import Hero from "@/components/Hero";
 import ProductCard from "@/components/ProductCard";
+import { resolveImageUrl } from "@/lib/image";
 
 interface Product {
   id: string | number;
@@ -94,9 +95,10 @@ export default function HomePage() {
             variants={staggerContainer}
           >
             {products.slice(0, 4).map((p, index) => {
-              const formattedImage = p.image_url
-                ? (p.image_url.startsWith('http') ? p.image_url : `http://localhost:5000/uploads${p.image_url.startsWith('/') ? '' : '/'}${p.image_url}`)
-                : PRODUCT_IMAGES[index % PRODUCT_IMAGES.length];
+              const formattedImage = resolveImageUrl(
+                p.image_url,
+                PRODUCT_IMAGES[index % PRODUCT_IMAGES.length]
+              );
 
               return (
                 <motion.div key={p.id} variants={fadeInUp}>

@@ -4,6 +4,7 @@ import { useEffect, useState, useMemo } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import ProductCard from "@/components/ProductCard";
 import api from "@/services/api";
+import { resolveImageUrl } from "@/lib/image";
 
 const PRODUCT_IMAGES = [
   "https://images.unsplash.com/photo-1580226343513-3b1029cba5ac?q=80&w=800&auto=format&fit=crop",
@@ -440,7 +441,10 @@ export default function ProductsPage() {
                 <motion.div key={p.id} variants={fadeInUp} className="flex flex-col h-full">
                   <ProductCard
                     id={p.id}
-                    imageUrl={p.image_url ? (p.image_url.startsWith('http') ? p.image_url : `http://localhost:5000/uploads${p.image_url.startsWith('/') ? '' : '/'}${p.image_url}`) : PRODUCT_IMAGES[i % PRODUCT_IMAGES.length]}
+                    imageUrl={resolveImageUrl(
+                      p.image_url,
+                      PRODUCT_IMAGES[i % PRODUCT_IMAGES.length]
+                    )}
                     name={p.name}
                     price={p.price}
                     artisanName={p.artisan_name || p.artisanName || 'Master Artisan'}

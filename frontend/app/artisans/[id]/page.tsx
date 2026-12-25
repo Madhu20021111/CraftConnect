@@ -5,6 +5,7 @@ import { useParams, useRouter } from "next/navigation";
 import { motion } from "framer-motion";
 import api from "@/services/api";
 import ProductCard from "@/components/ProductCard";
+import { resolveImageUrl } from "@/lib/image";
 
 interface Artisan {
   id: number;
@@ -75,9 +76,10 @@ export default function ArtisanProfilePage() {
     );
   }
 
-  const displayImage = artisan.image_url 
-    ? artisan.image_url 
-    : "https://images.unsplash.com/photo-1544965850-6f91f37e69c1?q=80&w=800&auto=format&fit=crop";
+  const displayImage = resolveImageUrl(
+    artisan.image_url,
+    "https://images.unsplash.com/photo-1544965850-6f91f37e69c1?q=80&w=800&auto=format&fit=crop"
+  );
 
   return (
     <div className="min-h-screen bg-craft-bg text-craft-dark pb-24">
@@ -197,7 +199,7 @@ export default function ArtisanProfilePage() {
               <ProductCard 
                 key={p.id}
                 id={p.id}
-                imageUrl={p.image_url ? (p.image_url.startsWith('http') ? p.image_url : `http://localhost:5000/uploads${p.image_url.startsWith('/') ? '' : '/'}${p.image_url}`) : undefined}
+                imageUrl={resolveImageUrl(p.image_url)}
                 name={p.name}
                 price={p.price}
                 artisanName={artisan.name}

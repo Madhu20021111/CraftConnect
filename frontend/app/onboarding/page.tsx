@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { motion } from "framer-motion";
+import { TOKEN_KEY } from "@/lib/auth";
 
 export default function OnboardingPage() {
   const { data: session, status } = useSession();
@@ -13,7 +14,7 @@ export default function OnboardingPage() {
 
   useEffect(() => {
     if (typeof window !== "undefined") {
-      setHasToken(!!localStorage.getItem("craftconnect_token"));
+      setHasToken(!!localStorage.getItem(TOKEN_KEY));
     }
   }, []);
 

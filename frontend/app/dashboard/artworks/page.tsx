@@ -6,6 +6,8 @@ import { useEffect, useState } from "react";
 import { useSession } from "next-auth/react";
 import ProductCard from "@/components/ProductCard";
 import api from "@/services/api";
+import { TOKEN_KEY } from "@/lib/auth";
+import { resolveImageUrl } from "@/lib/image";
 
 const PRODUCT_IMAGES = [
   "https://images.unsplash.com/photo-1580226343513-3b1029cba5ac?q=80&w=800&auto=format&fit=crop",
@@ -20,7 +22,7 @@ export default function ArtisanArtworksPage() {
 
   useEffect(() => {
     const fetchArtworks = async () => {
-      const token = localStorage.getItem("craftconnect_token");
+      const token = localStorage.getItem(TOKEN_KEY);
       if (!token) {
         setLoading(false);
         return;
@@ -91,7 +93,10 @@ export default function ArtisanArtworksPage() {
             <div key={art.id} className="flex flex-col h-full relative group">
               <ProductCard 
                 id={art.id}
-                imageUrl={art.image_url ? `http://localhost:5000/uploads${art.image_url}` : PRODUCT_IMAGES[i % PRODUCT_IMAGES.length]}
+                imageUrl={resolveImageUrl(
+                  art.image_url,
+                  PRODUCT_IMAGES[i % PRODUCT_IMAGES.length]
+                )}
                 name={art.name}
                 price={art.price}
                 artisanName={art.artisan_name || 'You'}

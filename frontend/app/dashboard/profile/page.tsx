@@ -3,6 +3,13 @@
 import { motion } from "framer-motion";
 import { useState, useEffect } from "react";
 import { useRouter } from "next/navigation";
+import api from "@/services/api";
+import { TOKEN_KEY } from "@/lib/auth";
+import {
+  resolveImageUrl,
+  validateImageFile,
+  MAX_IMAGE_SIZE_MB,
+} from "@/lib/image";
 
 export default function ArtisanProfilePage() {
   const router = useRouter();
@@ -18,25 +25,22 @@ export default function ArtisanProfilePage() {
     village: "",
     craft_type: "Ceramics",
     years_experience: "",
-    image_url: ""
+    image_url: "",
+    image_public_id: ""
   });
 
   useEffect(() => {
-    const token = localStorage.getItem("craftconnect_token");
+    const token = localStorage.getItem(TOKEN_KEY);
     if (!token) {
       router.push("/auth/signin");
       return;
     }
 
     // Fetch profile
-    fetch("http://localhost:5000/api/artisans/my-profile", {
-      headers: { "Authorization": `Bearer ${token}` }
-    })
-      .then(res => {
-        if (!res.ok) throw new Error("Failed to fetch profile");
-        return res.json();
-      })
-      .then(data => {
+    api
+      .get("/artisans/my-profile")
+      .then((res) => {
+        const data = res.data;
         setArtisanId(data.id);
         setFormData({
           name: data.name || "",
@@ -45,11 +49,12 @@ export default function ArtisanProfilePage() {
           village: data.village || "",
           craft_type: data.craft_type || "Ceramics",
           years_experience: data.years_experience || "",
-          image_url: data.image_url || ""
+          image_url: data.image_url || "",
+          image_public_id: data.image_public_id || ""
         });
         setLoading(false);
       })
-      .catch(err => {
+      .catch((err) => {
         console.error(err);
         router.push("/auth/signin");
       });
@@ -59,26 +64,39 @@ export default function ArtisanProfilePage() {
     if (!e.target.files || e.target.files.length === 0 || !artisanId) return;
 
     const file = e.target.files[0];
-    const token = localStorage.getItem("craftconnect_token");
+    const validationError = validateImageFile(file);
+    if (validationError) {
+      alert(validationError);
+      e.target.value = "";
+      return;
+    }
 
-    const formData = new FormData();
-    formData.append("profileImage", file);
+    const uploadPayload = new FormData();
+    uploadPayload.append("profileImage", file);
 
     setUploadingImage(true);
     try {
-      const res = await fetch(`http://localhost:5000/api/artisans/${artisanId}/upload`, {
-        method: "POST",
-        headers: { "Authorization": `Bearer ${token}` },
-        body: formData
-      });
-      const data = await res.json();
-      if (res.ok) {
-        setFormData(prev => ({ ...prev, image_url: data.imageUrl }));
-      }
-    } catch (err) {
+      const res = await api.post(
+        `/artisans/${artisanId}/upload`,
+        uploadPayload,
+        {
+          headers: { "Content-Type": "multipart/form-data" },
+        }
+      );
+      setFormData((prev) => ({
+        ...prev,
+        image_url: res.data.imageUrl,
+        image_public_id: res.data.publicId || ""
+      }));
+    } catch (err: any) {
       console.error("Image upload failed", err);
+      alert(
+        err.response?.data?.error ||
+          `Failed to upload image. Maximum size is ${MAX_IMAGE_SIZE_MB}MB.`
+      );
     } finally {
       setUploadingImage(false);
+      e.target.value = "";
     }
   };
 
@@ -87,25 +105,14 @@ export default function ArtisanProfilePage() {
     if (!artisanId) return;
 
     setIsSaving(true);
-    const token = localStorage.getItem("craftconnect_token");
 
     try {
-      const res = await fetch(`http://localhost:5000/api/artisans/${artisanId}`, {
-        method: "PUT",
-        headers: {
-          "Content-Type": "application/json",
-          "Authorization": `Bearer ${token}`
-        },
-        body: JSON.stringify(formData)
-      });
-      if (res.ok) {
-        alert("Profile saved successfully!");
-        window.dispatchEvent(new Event("profileUpdated"));
-      } else {
-        alert("Failed to save profile.");
-      }
-    } catch (err) {
+      await api.put(`/artisans/${artisanId}`, formData);
+      alert("Profile saved successfully!");
+      window.dispatchEvent(new Event("profileUpdated"));
+    } catch (err: any) {
       console.error(err);
+      alert(err.response?.data?.error || "Failed to save profile.");
     } finally {
       setIsSaving(false);
     }
@@ -139,7 +146,7 @@ export default function ArtisanProfilePage() {
           <div className="flex flex-col sm:flex-row items-center sm:items-start gap-8 pb-8 border-b border-craft-border/50">
             <div className="relative w-32 h-32 rounded-full overflow-hidden border-4 border-white shadow-lg bg-craft-bgAlt shrink-0 group">
               {formData.image_url ? (
-                <img src={formData.image_url} alt="Profile" className="w-full h-full object-cover" />
+                <img src={resolveImageUrl(formData.image_url)} alt="Profile" className="w-full h-full object-cover" />
               ) : (
                 <div className="w-full h-full flex items-center justify-center text-craft-brown">
                   <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={1.5} stroke="currentColor" className="w-10 h-10"><path strokeLinecap="round" strokeLinejoin="round" d="M15.75 6a3.75 3.75 0 11-7.5 0 3.75 3.75 0 017.5 0zM4.501 20.118a7.5 7.5 0 0114.998 0A17.933 17.933 0 0112 21.75c-2.676 0-5.216-.584-7.499-1.632z" /></svg>
@@ -163,7 +170,7 @@ export default function ArtisanProfilePage() {
                   <input type="file" accept="image/*" className="hidden" onChange={handleImageUpload} disabled={uploadingImage} />
                 </label>
                 {formData.image_url && (
-                  <button type="button" onClick={() => setFormData(prev => ({ ...prev, image_url: "" }))} className="text-[11px] font-bold text-red-500 hover:text-red-600 uppercase tracking-widest transition-colors">
+                  <button type="button" onClick={() => setFormData(prev => ({ ...prev, image_url: "", image_public_id: "" }))} className="text-[11px] font-bold text-red-500 hover:text-red-600 uppercase tracking-widest transition-colors">
                     Remove
                   </button>
                 )}
