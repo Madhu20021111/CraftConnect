@@ -88,6 +88,8 @@ export default function ArtisanProfilePage() {
         image_url: res.data.imageUrl,
         image_public_id: res.data.publicId || ""
       }));
+      // Sync sidebar avatar immediately since backend persists the photo right away
+      window.dispatchEvent(new Event("profileUpdated"));
     } catch (err: any) {
       console.error("Image upload failed", err);
       alert(
@@ -97,6 +99,24 @@ export default function ArtisanProfilePage() {
     } finally {
       setUploadingImage(false);
       e.target.value = "";
+    }
+  };
+
+  const handleRemoveImage = async () => {
+    if (!artisanId) return;
+    setUploadingImage(true);
+    try {
+      await api.put(`/artisans/${artisanId}`, {
+        image_url: "",
+        image_public_id: ""
+      });
+      setFormData((prev) => ({ ...prev, image_url: "", image_public_id: "" }));
+      window.dispatchEvent(new Event("profileUpdated"));
+    } catch (err: any) {
+      console.error("Image remove failed", err);
+      alert(err.response?.data?.error || "Failed to remove profile photo.");
+    } finally {
+      setUploadingImage(false);
     }
   };
 
@@ -170,7 +190,12 @@ export default function ArtisanProfilePage() {
                   <input type="file" accept="image/*" className="hidden" onChange={handleImageUpload} disabled={uploadingImage} />
                 </label>
                 {formData.image_url && (
-                  <button type="button" onClick={() => setFormData(prev => ({ ...prev, image_url: "", image_public_id: "" }))} className="text-[11px] font-bold text-red-500 hover:text-red-600 uppercase tracking-widest transition-colors">
+                  <button
+                    type="button"
+                    disabled={uploadingImage}
+                    onClick={handleRemoveImage}
+                    className="text-[11px] font-bold text-red-500 hover:text-red-600 uppercase tracking-widest transition-colors disabled:opacity-50"
+                  >
                     Remove
                   </button>
                 )}

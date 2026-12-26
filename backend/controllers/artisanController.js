@@ -235,7 +235,7 @@ const updateArtisan = async (req, res) => {
   }
 };
 
-// Upload profile image directly to Cloudinary with ownership check
+// Upload profile image directly to Cloudinary and persist immediately in DB
 const uploadProfileImage = async (req, res) => {
   if (!req.file) {
     return res
@@ -244,6 +244,7 @@ const uploadProfileImage = async (req, res) => {
   }
 
   const { id } = req.params;
+  let uploaded = null;
 
   try {
     const db = await dbPromise;
@@ -264,16 +265,32 @@ const uploadProfileImage = async (req, res) => {
       });
     }
 
-    const uploaded = await uploadImageBuffer(
+    uploaded = await uploadImageBuffer(
       req.file.buffer,
       "craftconnect/avatars"
     );
 
+    const oldPublicId = existing.image_public_id || null;
+
+    await db.run(
+      "UPDATE artisans SET image_url = ?, image_public_id = ? WHERE id = ?",
+      [uploaded.url, uploaded.publicId, existing.id]
+    );
+
+    if (oldPublicId && oldPublicId !== uploaded.publicId) {
+      await deleteCloudinaryImage(oldPublicId);
+    }
+
     res.json({
       imageUrl: uploaded.url,
       publicId: uploaded.publicId,
+      saved: true,
     });
   } catch (err) {
+    // Roll back Cloudinary upload if DB update failed
+    if (uploaded?.publicId) {
+      await deleteCloudinaryImage(uploaded.publicId);
+    }
     console.error("Upload Profile Image Error:", err);
     res
       .status(500)
